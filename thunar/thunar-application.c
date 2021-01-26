@@ -439,8 +439,7 @@ thunar_application_shutdown (GApplication *gapp)
   g_object_unref (G_OBJECT (application->session_client));
 
   /* remove remaining windows */
-  while (application->windows != NULL)
-    gtk_widget_destroy (application->windows->data);
+  thunar_application_close_all_windows (application);
 
   /* remove the dbus service */
   g_clear_pointer (&application->dbus_service, g_object_unref);
@@ -1084,8 +1083,6 @@ thunar_application_quit (ThunarApplication *application)
   /* For some unknown reason we need to close all open thunar windows before quit */
   /* Otherwise thunar will hangup on quit and thunar_application_shutdown will not be called */
   thunar_application_close_all_windows (application);
-
-  gtk_main_quit ();
 }
 
 
@@ -1143,15 +1140,10 @@ thunar_application_set_daemon (ThunarApplication *application,
 void
 thunar_application_close_all_windows (ThunarApplication *application)
 {
-  GList *gtk_windows, *lp;
-
   _thunar_return_if_fail (THUNAR_IS_APPLICATION (application));
 
-  gtk_windows = gtk_application_get_windows (GTK_APPLICATION (application));
-
-  for (lp = gtk_windows; lp != NULL; lp = lp->next)
-    if (G_LIKELY (THUNAR_IS_WINDOW (lp->data)))
-      gtk_window_close (lp->data);
+  while (application->windows != NULL)
+    gtk_widget_destroy (application->windows->data);
 }
 
 
