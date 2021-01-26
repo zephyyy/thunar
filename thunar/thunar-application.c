@@ -160,12 +160,14 @@ static void           thunar_application_process_files          (ThunarApplicati
 
 struct _ThunarApplicationClass
 {
-  GtkApplicationClass __parent__;
+  GApplicationClass __parent__;
 };
 
 struct _ThunarApplication
 {
-  GtkApplication         __parent__;
+  GApplication           __parent__;
+
+  GList                 *windows;
 
   ThunarSessionClient   *session_client;
 
@@ -201,7 +203,7 @@ static GQuark thunar_application_file_quark;
 
 
 
-G_DEFINE_TYPE_EXTENDED (ThunarApplication, thunar_application, GTK_TYPE_APPLICATION, 0,
+G_DEFINE_TYPE_EXTENDED (ThunarApplication, thunar_application, G_TYPE_APPLICATION, 0,
                         G_IMPLEMENT_INTERFACE (THUNAR_TYPE_BROWSER, NULL))
 
 
@@ -276,6 +278,7 @@ thunar_application_startup (GApplication *gapp)
   gchar              *path;
 
   /* initialize the application */
+  gtk_init (NULL, NULL);
   application->preferences = thunar_preferences_get ();
 
   /* TODO: how do accel maps integrate with GAction/GMenu? */
@@ -363,6 +366,10 @@ thunar_application_shutdown (GApplication *gapp)
 
   /* disconnect from the session manager */
   g_object_unref (G_OBJECT (application->session_client));
+
+  /* remove remaining windows */
+  while (application->windows != NULL)
+    gtk_widget_destroy (application->windows->data);
 
   G_APPLICATION_CLASS (thunar_application_parent_class)->shutdown (gapp);
 }
@@ -1030,7 +1037,7 @@ thunar_application_get_windows (ThunarApplication *application)
 
   _thunar_return_val_if_fail (THUNAR_IS_APPLICATION (application), NULL);
 
-  gtk_windows = gtk_application_get_windows (GTK_APPLICATION (application));
+  gtk_windows = application->windows;
 
   for (lp = gtk_windows; lp != NULL; lp = lp->next)
     if (G_LIKELY (THUNAR_IS_WINDOW (lp->data)))
@@ -1054,7 +1061,17 @@ thunar_application_has_windows (ThunarApplication *application)
   _thunar_return_val_if_fail (THUNAR_IS_APPLICATION (application), FALSE);
 
   /* FIXME: this is possible inconsisitent with thunar_application_get_windows() */
-  return gtk_application_get_windows (GTK_APPLICATION (application)) != NULL;
+  return application->windows != NULL;
+}
+
+
+
+static void
+window_destroy (GtkWidget *window,
+                ThunarApplication *application)
+{
+  application->windows = g_list_remove (application->windows, window);
+  g_application_release (G_APPLICATION (application));
 }
 
 
@@ -1090,7 +1107,9 @@ thunar_application_take_window (ThunarApplication *application,
     }
 
   /* add the ourselves to the window */
-  gtk_window_set_application (window, GTK_APPLICATION (application));
+  application->windows = g_list_append (application->windows, window);
+  g_application_hold (G_APPLICATION (application));
+  g_signal_connect (window, "destroy", G_CALLBACK (window_destroy), application);
 }
 
 
